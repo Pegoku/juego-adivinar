@@ -60,6 +60,15 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 #scores::backdrop{background:#252039}
 #scores button{margin:0;padding:0 12px;min-height:42px;border-radius:13px;white-space:nowrap}
 #scores h2{font-size:clamp(21px,5vw,28px);letter-spacing:-.04em}
+#scores header{gap:8px;flex-wrap:wrap}
+#scores #editLimit{margin-left:auto;background:#ffd35f;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#limitForm{display:flex;flex-wrap:wrap;gap:12px}
+#limitError{width:100%;color:#93242e}
+#limitForm input{width:100%;padding:8px;border:2px solid;border-radius:12px;font:inherit;color:inherit}
+#limitForm button{flex:1;padding:8px 12px;white-space:nowrap}
+#limitForm button[type=button]{background:white}
+.player output{max-width:32%;overflow-wrap:anywhere}
+.player output.reached{background:#ffd35f;border-radius:10px}
 #scores #closeScores{background:white;font-size:24px;width:42px}
 #addPlayer,.player{display:flex;align-items:center;gap:10px}
 #addPlayer input{min-width:0;flex:1;font:inherit;color:inherit;border:2px solid;border-radius:13px;padding:10px}
@@ -78,6 +87,8 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 #confirmRemove button{padding:8px 14px}
 #confirmRemove p{overflow-wrap:anywhere}
 @media(max-width:480px){
+ #scores h2{flex:1;font-size:19px}
+ #scores #editLimit{font-size:15px;padding:0 6px}
  #counter{font-size:15px;padding:0 7px;margin-right:6px}
  #counter svg{display:none}
  #back{font-size:15px;padding:6px}
@@ -142,6 +153,7 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 <dialog id="scores" aria-labelledby="scoreTitle">
   <header>
     <h2 id="scoreTitle">Contador de intentos</h2>
+    <button id="editLimit" aria-haspopup="dialog">Máximo <span id="limitValue">∞</span></button>
     <button id="closeScores" autofocus aria-label="Cerrar contador">×</button>
   </header>
   <form id="addPlayer">
@@ -150,6 +162,16 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
   </form>
   <div id="players"></div>
   <p id="empty">Añade un jugador para contar sus intentos.</p>
+</dialog>
+<dialog id="limitDialog" aria-labelledby="limitTitle">
+  <h2 id="limitTitle">Máximo de intentos por jugador</h2>
+  <p id="limitHelp">El mismo límite se aplica a todos. Déjalo vacío para jugar sin límite.</p>
+  <form id="limitForm" novalidate>
+    <input id="limitInput" type="number" inputmode="numeric" min="1" max="9007199254740991" step="1" placeholder="Sin límite" aria-labelledby="limitTitle" aria-describedby="limitHelp" autofocus>
+    <span id="limitError" role="alert" hidden>Introduce un número entero mayor que cero.</span>
+    <button type="button" id="cancelLimit">Cancelar</button>
+    <button>Guardar</button>
+  </form>
 </dialog>
 <template id="playerRow">
   <div class="player">
@@ -264,6 +286,47 @@ function savePlayers() {
   }
 }
 
+const limitKey = 'adivina.maxAttempts'
+const limitInput = get('limitInput')
+let maxAttempts = Infinity
+function showLimit() {
+  get('limitValue').textContent = maxAttempts === Infinity ? '∞' : maxAttempts
+  get('players').querySelectorAll('.player').forEach((row, i) => updateAttempts(row, players[i]))
+}
+
+function updateAttempts(row, player) {
+  const count = player.attempts
+  const output = row.querySelector('output')
+  output.value = maxAttempts === Infinity ? count : count + '/' + maxAttempts
+  output.classList.toggle('reached', count >= maxAttempts)
+  row.querySelector('.minus').disabled = count === 0
+  row.querySelector('.plus').disabled = count >= maxAttempts
+}
+
+get('editLimit').onclick = () => {
+  get('limitError').hidden = true
+  limitInput.value = maxAttempts === Infinity ? '' : maxAttempts
+  get('limitDialog').showModal()
+  limitInput.select()
+}
+get('cancelLimit').onclick = () => get('limitDialog').close()
+get('limitForm').onsubmit = event => {
+  event.preventDefault()
+  if (!limitInput.validity.valid) {
+    get('limitError').hidden = false
+    return
+  }
+  maxAttempts = limitInput.value === '' ? Infinity : limitInput.valueAsNumber
+  showLimit()
+  try {
+    if (maxAttempts === Infinity) localStorage.removeItem(limitKey)
+    else localStorage.setItem(limitKey, maxAttempts)
+  } catch {
+    // Mantener el límite en memoria si no se puede guardar.
+  }
+  get('limitDialog').close()
+}
+
 function addPlayer(player) {
   players.push(player)
   get('empty').hidden = true
@@ -275,14 +338,10 @@ function addPlayer(player) {
   minus.setAttribute('aria-label', 'Restar intento a ' + player.name)
   plus.setAttribute('aria-label', 'Sumar intento a ' + player.name)
   remove.setAttribute('aria-label', 'Eliminar a ' + player.name)
-  function update() {
-    row.querySelector('output').value = player.attempts
-    minus.disabled = player.attempts === 0
-  }
   for (const button of [minus, plus]) {
     button.onclick = () => {
       player.attempts += button === plus ? 1 : -1
-      update()
+      updateAttempts(row, player)
       savePlayers()
     }
   }
@@ -299,11 +358,14 @@ function addPlayer(player) {
     }
     confirm.showModal()
   }
-  update()
+  updateAttempts(row, player)
   get('players').append(row)
 }
 
 try {
+  const limit = Number(localStorage.getItem(limitKey))
+  if (Number.isSafeInteger(limit) && limit > 0) maxAttempts = limit
+  showLimit()
   const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
   for (const player of saved) {
     if (typeof player?.name === 'string' && Number.isSafeInteger(player.attempts) && player.attempts >= 0) {
