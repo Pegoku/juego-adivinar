@@ -148,6 +148,26 @@ get('back').onclick = () => {
 window.addEventListener('resize', fitWord)
 document.fonts.ready.then(fitWord)
 
+let screenLock
+let requestingLock = false
+async function keepScreenOn() {
+  if (!navigator.wakeLock || document.visibilityState !== 'visible' ||
+      requestingLock || (screenLock && !screenLock.released)) return
+
+  requestingLock = true
+  try {
+    screenLock = await navigator.wakeLock.request('screen')
+  } catch {
+    // El sistema puede denegarlo para ahorrar batería. Reintentar al interactuar.
+  } finally {
+    requestingLock = false
+  }
+}
+document.addEventListener('visibilitychange', keepScreenOn)
+window.addEventListener('pageshow', keepScreenOn)
+document.addEventListener('click', keepScreenOn)
+keepScreenOn()
+
 const full = get('full')
 full.hidden = !document.fullscreenEnabled
 full.onclick = async () => {
