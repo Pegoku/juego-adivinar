@@ -53,6 +53,41 @@ dialog::backdrop{background:#25203980}
 dialog h2{margin:0;font-size:24px}
 dialog p{margin:12px 0 18px;font:17px/1.45 system-ui,sans-serif}
 dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
+#counter{margin-left:auto;margin-right:10px;font-size:17px;background:#ffd35f;height:40px;padding:0 12px;border-radius:13px;box-shadow:0 2px}
+#counter svg{width:21px}
+#scores{width:min(94vw,740px);padding:clamp(12px,4vh,24px);display:flex;flex-direction:column;gap:14px}
+#scores:not([open]){display:none}
+#scores::backdrop{background:#252039}
+#scores button{margin:0;padding:0 12px;min-height:42px;border-radius:13px;white-space:nowrap}
+#scores h2{font-size:clamp(21px,5vw,28px);letter-spacing:-.04em}
+#scores #closeScores{background:white;font-size:24px;width:42px}
+#addPlayer,.player{display:flex;align-items:center;gap:10px}
+#addPlayer input{min-width:0;flex:1;font:inherit;color:inherit;border:2px solid;border-radius:13px;padding:10px}
+#players{overflow:auto;overscroll-behavior:contain;padding-bottom:5px}
+.player:first-child{border:0;padding-top:3px}
+#scores .step:disabled{opacity:.5}
+.player{border-top:2px solid #e8dfd1;padding:12px 0 8px}
+.player strong{flex:1;overflow-wrap:anywhere;font-size:22px}
+.player output{text-align:center;min-width:2.4em;font-size:26px;font-variant-numeric:tabular-nums}
+#scores .step{width:clamp(52px,11vw,86px);height:54px;font-size:34px;background:#86dfbd}
+#scores .minus{background:#ff9c86}
+#scores .remove{background:none;border:none;box-shadow:none;padding:0;width:42px}
+.remove svg{width:21px}
+#empty{text-align:center;margin:10px auto}
+#confirmRemove form{display:flex;gap:12px}
+#confirmRemove button{padding:8px 14px}
+#confirmRemove p{overflow-wrap:anywhere}
+@media(max-width:480px){
+ #counter{font-size:15px;padding:0 7px;margin-right:6px}
+ #counter svg{display:none}
+ #back{font-size:15px;padding:6px}
+ #addPlayer{flex-wrap:wrap}
+ #addPlayer input{flex-basis:100%}
+ #addPlayer button{width:100%}
+ .player{gap:4px;flex-wrap:wrap}
+ .player strong{flex-basis:100%}
+ .player .remove{margin-left:auto}
+}
 </style>
 <header>
   <div class="brand" id="brand">
@@ -62,6 +97,7 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
     </svg>Adivina
   </div>
   <button id="back" hidden><svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></svg>Categorías</button>
+  <button id="counter" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-7m8 7V4m8 16V9" stroke-width="4"/></svg>Contador</button>
   <button id="full" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
 </header>
 <main id="menu">
@@ -103,6 +139,35 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
   <div id="word" aria-live="polite"></div>
   <button id="next">Siguiente<svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg></button>
 </main>
+<dialog id="scores" aria-labelledby="scoreTitle">
+  <header>
+    <h2 id="scoreTitle">Contador de intentos</h2>
+    <button id="closeScores" autofocus aria-label="Cerrar contador">×</button>
+  </header>
+  <form id="addPlayer">
+    <input id="playerName" aria-label="Nombre del jugador" placeholder="Nombre del jugador" maxlength="24" autocomplete="off" required pattern=".*\S.*">
+    <button>+ Nuevo jugador</button>
+  </form>
+  <div id="players"></div>
+  <p id="empty">Añade un jugador para contar sus intentos.</p>
+</dialog>
+<template id="playerRow">
+  <div class="player">
+    <strong></strong>
+    <button class="step minus">−</button>
+    <output>0</output>
+    <button class="step plus">+</button>
+    <button class="remove"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" stroke-width="2"/></svg></button>
+  </div>
+</template>
+<dialog id="confirmRemove" aria-labelledby="removeTitle">
+  <h2 id="removeTitle">Eliminar jugador</h2>
+  <p id="removeMessage"></p>
+  <form method="dialog">
+    <button value="cancel" autofocus>Cancelar</button>
+    <button value="delete">Eliminar</button>
+  </form>
+</dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
   <h2 id="guideTitle">Jugar sin barras</h2>
   <p id="instructions">Abre el menú del navegador y busca <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>. Después abre Adivina desde su icono.</p>
@@ -187,6 +252,80 @@ get('back').onclick = () => {
 }
 window.addEventListener('resize', fitWord)
 document.fonts.ready.then(fitWord)
+
+const scores = get('scores')
+const players = []
+const storageKey = 'adivina.players'
+function savePlayers() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(players))
+  } catch {
+    // Si el navegador bloquea el almacenamiento, la partida sigue en memoria.
+  }
+}
+
+function addPlayer(player) {
+  players.push(player)
+  get('empty').hidden = true
+  const row = get('playerRow').content.firstElementChild.cloneNode(true)
+  row.querySelector('strong').textContent = player.name
+  const minus = row.querySelector('.minus')
+  const plus = row.querySelector('.plus')
+  const remove = row.querySelector('.remove')
+  minus.setAttribute('aria-label', 'Restar intento a ' + player.name)
+  plus.setAttribute('aria-label', 'Sumar intento a ' + player.name)
+  remove.setAttribute('aria-label', 'Eliminar a ' + player.name)
+  function update() {
+    row.querySelector('output').value = player.attempts
+    minus.disabled = player.attempts === 0
+  }
+  for (const button of [minus, plus]) {
+    button.onclick = () => {
+      player.attempts += button === plus ? 1 : -1
+      update()
+      savePlayers()
+    }
+  }
+  remove.onclick = () => {
+    const confirm = get('confirmRemove')
+    get('removeMessage').textContent = '¿Eliminar a ' + player.name + ' y sus intentos?'
+    confirm.returnValue = ''
+    confirm.onclose = () => {
+      if (confirm.returnValue !== 'delete') return
+      players.splice(players.indexOf(player), 1)
+      row.remove()
+      get('empty').hidden = players.length > 0
+      savePlayers()
+    }
+    confirm.showModal()
+  }
+  update()
+  get('players').append(row)
+}
+
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
+  for (const player of saved) {
+    if (typeof player?.name === 'string' && Number.isSafeInteger(player.attempts) && player.attempts >= 0) {
+      addPlayer(player)
+    }
+  }
+} catch {
+  // Empezar sin jugadores si no se pueden leer los datos.
+}
+get('counter').onclick = () => scores.showModal()
+get('closeScores').onclick = () => scores.close()
+get('addPlayer').onsubmit = event => {
+  event.preventDefault()
+  const input = get('playerName')
+  const name = input.value.trim()
+  if (!name) return
+  addPlayer({name, attempts: 0})
+  savePlayers()
+  input.value = ''
+  input.blur()
+  get('players').lastElementChild.scrollIntoView({block:'nearest'})
+}
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
