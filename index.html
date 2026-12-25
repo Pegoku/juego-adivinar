@@ -2,6 +2,10 @@
 <html lang="es">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/adivina.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Adivina">
 <title>Adivina la palabra</title>
 <style>
 @font-face{font-family:Nunito;src:url(assets/nunito.ttf);font-weight:900;font-display:swap}
@@ -43,6 +47,11 @@ nav svg{width:2.35em;height:2.35em;stroke-width:2.8;transform:rotate(-9deg)}
  body{min-height:244px}
 }
 video{position:fixed;bottom:0;left:0;width:2px;height:2px;pointer-events:none}
+dialog{background:#fff9eb;color:inherit;width:min(92vw,510px);border:3px solid;border-radius:20px;padding:20px;font-size:17px;max-height:92dvh}
+dialog::backdrop{background:#25203980}
+dialog h2{margin:0;font-size:24px}
+dialog p{margin:12px 0 18px;font:17px/1.45 system-ui,sans-serif}
+dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 </style>
 <header>
   <div class="brand" id="brand">
@@ -92,6 +101,11 @@ video{position:fixed;bottom:0;left:0;width:2px;height:2px;pointer-events:none}
   <div id="word" aria-live="polite"></div>
   <button id="next">Siguiente<svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg></button>
 </main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <h2 id="guideTitle">Jugar sin barras</h2>
+  <p id="instructions">Abre el menú del navegador y busca <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>. Después abre Adivina desde su icono.</p>
+  <form method="dialog"><button>Entendido</button></form>
+</dialog>
 <video id="awake" src="assets/awake.mp4" preload="none" playsinline loop disablepictureinpicture aria-hidden="true"></video>
 <script>
 const lists = {
@@ -213,13 +227,19 @@ window.addEventListener('pagehide', () => video.pause())
 keepScreenOn()
 
 const full = get('full')
-full.hidden = !document.fullscreenEnabled
+const canExpand = document.fullscreenEnabled && document.documentElement.requestFullscreen
+full.hidden = !canExpand && (navigator.standalone || matchMedia('(display-mode: standalone)').matches)
+if (ios) {
+  get('instructions').innerHTML = 'En Safari, toca <b>Compartir</b> y elige <b>Añadir a pantalla de inicio</b>. Si aparece <b>Abrir como app web</b>, actívalo. Pulsa <b>Añadir</b> y abre <b>Adivina</b> desde su icono.'
+}
+if (!canExpand) full.ariaLabel = 'Cómo jugar sin barras'
 full.onclick = async () => {
+  if (!canExpand) return get('guide').showModal()
   try {
     if (document.fullscreenElement) await document.exitFullscreen()
     else await document.documentElement.requestFullscreen()
   } catch {
-    full.hidden = true
+    get('guide').showModal()
   }
 }
 document.onfullscreenchange = () => {
