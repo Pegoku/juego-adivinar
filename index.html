@@ -101,6 +101,9 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 }
 #roundActions{display:flex;gap:10px}
 #roundActions button{flex:1;background:white;white-space:normal;line-height:1.1}
+#roundActions #generalButton{background:#ffd35f}
+#roundHistory select{min-width:0;max-width:calc(100% - 48px)}
+#roundHistory p{font-size:15px;margin-bottom:0}
 #roundActions #newRound{background:#86dfbd}
 #roundActions button:disabled{opacity:.55}
 #roundHistory select{font:inherit;color:inherit;background:#ffd35f;padding:6px;border:2px solid;border-radius:12px}
@@ -118,6 +121,9 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 @media(max-width:560px){
  #roundActions{gap:6px}
  #roundActions button{padding:3px;font-size:14px}
+}
+@media(max-width:420px){
+ #roundActions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 }
 </style>
 <header>
@@ -184,6 +190,7 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
   <p id="empty">Añade un jugador para contar sus intentos.</p>
   <div id="roundActions">
     <button id="sortPoints">Ordenar por puntos</button>
+    <button id="generalButton">General</button>
     <button id="historyButton">Historial</button>
     <button id="newRound">Nueva ronda</button>
   </div>
@@ -191,9 +198,10 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 </dialog>
 <dialog id="roundHistory" aria-label="Historial de puntuaciones">
   <header>
-    <select id="roundSelect" aria-label="Ronda guardada"></select>
+    <select id="roundSelect" aria-label="Clasificación"></select>
     <button id="closeHistory" aria-label="Cerrar historial">×</button>
   </header>
+  <p id="rankingInfo"></p>
   <ol id="results"></ol>
 </dialog>
 <dialog id="limitDialog" aria-labelledby="limitTitle">
@@ -315,6 +323,7 @@ const storageKey = 'adivina.players'
 function updateRound() {
   get('roundNumber').textContent = rounds.length + 1
   get('sortPoints').disabled = players.length < 2
+  get('generalButton').disabled = !players.length && !rounds.length
   get('historyButton').disabled = !rounds.length
   get('newRound').disabled = !players.length
 }
@@ -404,6 +413,19 @@ function renderPlayer(player) {
   get('players').append(row)
 }
 
+// Las partidas antiguas solo guardaban nombres. Distinguir homónimos por orden de aparición.
+function assignPlayerIds(roster) {
+  const used = new Set(roster.map(player => player.id))
+  for (const player of roster) {
+    if (player.id) continue
+    const name = player.name.trim().normalize().toLocaleLowerCase('es')
+    let index = 1
+    while (used.has(name + ':' + index)) index++
+    player.id = name + ':' + index
+    used.add(player.id)
+  }
+}
+
 try {
   const limit = Number(localStorage.getItem(limitKey))
   if (Number.isSafeInteger(limit) && limit > 0) maxAttempts = limit
@@ -412,6 +434,8 @@ try {
   // Las versiones anteriores guardaban solo la lista de jugadores.
   const current = Array.isArray(saved) ? saved : saved.players
   if (Array.isArray(saved.rounds)) rounds.push(...saved.rounds)
+  for (const round of rounds) assignPlayerIds(round)
+  assignPlayerIds(current)
   for (const player of current) {
     if (typeof player?.name === 'string' && Number.isSafeInteger(player.attempts) && player.attempts >= 0) {
       players.push(player)
@@ -424,7 +448,7 @@ try {
 updateRound()
 
 function byPoints(a, b) {
-  return b.attempts - a.attempts
+  return a.attempts - b.attempts
 }
 
 get('sortPoints').onclick = () => {
@@ -436,7 +460,7 @@ get('sortPoints').onclick = () => {
 }
 
 get('newRound').onclick = () => {
-  const results = players.map(({name, attempts}) => ({name, attempts}))
+  const results = players.map(player => ({...player}))
   rounds.push(results.sort(byPoints))
   for (const player of players) player.attempts = 0
   showLimit()
@@ -444,26 +468,48 @@ get('newRound').onclick = () => {
   savePlayers()
 }
 
+function overallScores() {
+  const totals = new Map()
+  for (const round of [...rounds, players]) {
+    for (const {id, name, attempts} of round) {
+      const previous = totals.get(id)?.attempts ?? 0
+      totals.set(id, {name, attempts: previous + attempts})
+    }
+  }
+  return Array.from(totals.values())
+}
+
 const roundSelect = get('roundSelect')
 function showResults() {
-  const results = rounds[roundSelect.value]
+  const general = roundSelect.value === 'general'
+  const results = general ? overallScores() : [...rounds[roundSelect.value]]
+  results.sort(byPoints)
+  get('rankingInfo').textContent = general
+    ? 'Suma de todas las rondas, incluida la actual. Gana quien tenga menos puntos.'
+    : 'Gana quien tenga menos puntos.'
   get('results').replaceChildren()
-  for (const {name, attempts} of results) {
+  let rank = 0
+  for (const [index, {name, attempts}] of results.entries()) {
+    if (index === 0 || attempts !== results[index - 1].attempts) rank = index + 1
     const item = document.createElement('li')
+    item.value = rank
     const points = document.createElement('strong')
     points.textContent = attempts === 1 ? '1 punto' : attempts + ' puntos'
     item.append(points, name)
     get('results').append(item)
   }
 }
-get('historyButton').onclick = () => {
-  roundSelect.replaceChildren()
+function openRanking(selection) {
+  roundSelect.replaceChildren(new Option('Clasificación general', 'general'))
   for (let i = rounds.length - 1; i >= 0; i--) {
     roundSelect.add(new Option('Ronda ' + (i + 1), i))
   }
+  roundSelect.value = selection
   showResults()
   get('roundHistory').showModal()
 }
+get('generalButton').onclick = () => openRanking('general')
+get('historyButton').onclick = () => openRanking(rounds.length - 1)
 roundSelect.onchange = showResults
 get('closeHistory').onclick = () => get('roundHistory').close()
 
@@ -476,6 +522,7 @@ get('addPlayer').onsubmit = event => {
   if (!name) return
   const player = {name, attempts: 0}
   players.push(player)
+  assignPlayerIds(players)
   renderPlayer(player)
   savePlayers()
   input.value = ''
