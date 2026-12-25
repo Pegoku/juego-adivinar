@@ -99,6 +99,26 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
  .player strong{flex-basis:100%}
  .player .remove{margin-left:auto}
 }
+#roundActions{display:flex;gap:10px}
+#roundActions button{flex:1;background:white;white-space:normal;line-height:1.1}
+#roundActions #newRound{background:#86dfbd}
+#roundActions button:disabled{opacity:.55}
+#roundHistory select{font:inherit;color:inherit;background:#ffd35f;padding:6px;border:2px solid;border-radius:12px}
+#roundHistory button{margin:0;padding:6px 12px;background:white}
+#results{margin:16px 0 0;padding-left:28px}
+#results li{padding:10px 0;border-top:2px solid #e8dfd1;overflow-wrap:anywhere}
+#results strong{float:right;margin-left:10px}
+#storageNotice{font:15px system-ui;margin:0;color:#93242e}
+@media(orientation:landscape) and (max-height:460px){
+ #scores{gap:10px;padding:10px 16px 14px;max-height:96dvh}
+ #scores .step{height:46px}
+ .player{padding:8px 0 5px}
+ #scores #addPlayer input{padding:7px}
+}
+@media(max-width:560px){
+ #roundActions{gap:6px}
+ #roundActions button{padding:3px;font-size:14px}
+}
 </style>
 <header>
   <div class="brand" id="brand">
@@ -152,7 +172,7 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 </main>
 <dialog id="scores" aria-labelledby="scoreTitle">
   <header>
-    <h2 id="scoreTitle">Contador de intentos</h2>
+    <h2 id="scoreTitle">Ronda <span id="roundNumber">1</span></h2>
     <button id="editLimit" aria-haspopup="dialog">Máximo <span id="limitValue">∞</span></button>
     <button id="closeScores" autofocus aria-label="Cerrar contador">×</button>
   </header>
@@ -162,6 +182,19 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
   </form>
   <div id="players"></div>
   <p id="empty">Añade un jugador para contar sus intentos.</p>
+  <div id="roundActions">
+    <button id="sortPoints">Ordenar por puntos</button>
+    <button id="historyButton">Historial</button>
+    <button id="newRound">Nueva ronda</button>
+  </div>
+  <div id="storageNotice" role="alert" hidden>Los resultados solo se conservarán mientras esta página siga abierta.</div>
+</dialog>
+<dialog id="roundHistory" aria-label="Historial de puntuaciones">
+  <header>
+    <select id="roundSelect" aria-label="Ronda guardada"></select>
+    <button id="closeHistory" aria-label="Cerrar historial">×</button>
+  </header>
+  <ol id="results"></ol>
 </dialog>
 <dialog id="limitDialog" aria-labelledby="limitTitle">
   <h2 id="limitTitle">Máximo de intentos por jugador</h2>
@@ -277,12 +310,22 @@ document.fonts.ready.then(fitWord)
 
 const scores = get('scores')
 const players = []
+const rounds = []
 const storageKey = 'adivina.players'
+function updateRound() {
+  get('roundNumber').textContent = rounds.length + 1
+  get('sortPoints').disabled = players.length < 2
+  get('historyButton').disabled = !rounds.length
+  get('newRound').disabled = !players.length
+}
+
 function savePlayers() {
+  updateRound()
   try {
-    localStorage.setItem(storageKey, JSON.stringify(players))
+    localStorage.setItem(storageKey, JSON.stringify({players, rounds}))
+    get('storageNotice').hidden = true
   } catch {
-    // Si el navegador bloquea el almacenamiento, la partida sigue en memoria.
+    get('storageNotice').hidden = false
   }
 }
 
@@ -327,8 +370,7 @@ get('limitForm').onsubmit = event => {
   get('limitDialog').close()
 }
 
-function addPlayer(player) {
-  players.push(player)
+function renderPlayer(player) {
   get('empty').hidden = true
   const row = get('playerRow').content.firstElementChild.cloneNode(true)
   row.querySelector('strong').textContent = player.name
@@ -367,14 +409,64 @@ try {
   if (Number.isSafeInteger(limit) && limit > 0) maxAttempts = limit
   showLimit()
   const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
-  for (const player of saved) {
+  // Las versiones anteriores guardaban solo la lista de jugadores.
+  const current = Array.isArray(saved) ? saved : saved.players
+  if (Array.isArray(saved.rounds)) rounds.push(...saved.rounds)
+  for (const player of current) {
     if (typeof player?.name === 'string' && Number.isSafeInteger(player.attempts) && player.attempts >= 0) {
-      addPlayer(player)
+      players.push(player)
+      renderPlayer(player)
     }
   }
 } catch {
   // Empezar sin jugadores si no se pueden leer los datos.
 }
+updateRound()
+
+function byPoints(a, b) {
+  return b.attempts - a.attempts
+}
+
+get('sortPoints').onclick = () => {
+  players.sort(byPoints)
+  get('players').replaceChildren()
+  players.forEach(renderPlayer)
+  get('players').scrollTop = 0
+  savePlayers()
+}
+
+get('newRound').onclick = () => {
+  const results = players.map(({name, attempts}) => ({name, attempts}))
+  rounds.push(results.sort(byPoints))
+  for (const player of players) player.attempts = 0
+  showLimit()
+  get('players').scrollTop = 0
+  savePlayers()
+}
+
+const roundSelect = get('roundSelect')
+function showResults() {
+  const results = rounds[roundSelect.value]
+  get('results').replaceChildren()
+  for (const {name, attempts} of results) {
+    const item = document.createElement('li')
+    const points = document.createElement('strong')
+    points.textContent = attempts === 1 ? '1 punto' : attempts + ' puntos'
+    item.append(points, name)
+    get('results').append(item)
+  }
+}
+get('historyButton').onclick = () => {
+  roundSelect.replaceChildren()
+  for (let i = rounds.length - 1; i >= 0; i--) {
+    roundSelect.add(new Option('Ronda ' + (i + 1), i))
+  }
+  showResults()
+  get('roundHistory').showModal()
+}
+roundSelect.onchange = showResults
+get('closeHistory').onclick = () => get('roundHistory').close()
+
 get('counter').onclick = () => scores.showModal()
 get('closeScores').onclick = () => scores.close()
 get('addPlayer').onsubmit = event => {
@@ -382,7 +474,9 @@ get('addPlayer').onsubmit = event => {
   const input = get('playerName')
   const name = input.value.trim()
   if (!name) return
-  addPlayer({name, attempts: 0})
+  const player = {name, attempts: 0}
+  players.push(player)
+  renderPlayer(player)
   savePlayers()
   input.value = ''
   input.blur()
