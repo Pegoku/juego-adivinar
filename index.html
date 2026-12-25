@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Adivina la palabra</title>
+<style>
+@font-face{font-family:Nunito;src:url(assets/nunito.ttf);font-weight:900;font-display:swap}
+*{box-sizing:border-box}
+:root{--ink:#252039;color:var(--ink);font:900 20px Nunito,system-ui,sans-serif;background:radial-gradient(#e9dfcd 1px,transparent 1.3px) center/20px 20px #fff9eb}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:max(3vh,env(safe-area-inset-top)) max(4vw,env(safe-area-inset-right)) max(5vh,env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left))}
+[hidden]{display:none!important}
+header,button,.brand,h1{display:flex;align-items:center}
+header{justify-content:space-between}
+.brand{font-size:clamp(21px,6.6vh,32px);letter-spacing:-.05em;gap:8px}
+svg{width:1.55em;height:1.55em;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{color:inherit;font:inherit;cursor:pointer;touch-action:manipulation;justify-content:center;gap:.45em;background:var(--tone,#fffdf6);border:2.5px solid;border-radius:18px;box-shadow:0 4px var(--ink);transition:transform .1s,box-shadow .1s}
+button:active{transform:translateY(3px);box-shadow:0 1px var(--ink)}
+button:focus-visible{outline:4px solid #6355ff;outline-offset:5px}
+#full{width:42px;height:40px;border-radius:13px;box-shadow:0 2px}
+#full svg,#back svg,#next svg{width:1.15em;height:1.15em}
+main{width:min(100%,940px);margin:auto;min-height:0}
+h1{justify-content:center;gap:.35em;font-size:clamp(26px,min(5vw,10vh),54px);letter-spacing:-.045em;line-height:1.15;margin:0 0 6vh;text-align:center}
+h1 svg{color:#ff7745;width:.75em;height:.85em}
+h1 svg:last-child{transform:scaleX(-1)}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(13px,4.7vh,26px) 2vw}
+nav button{height:min(23vh,134px);font-size:clamp(17px,min(2.95vw,6.3vh),32px);letter-spacing:-.035em}
+nav svg{width:2.35em;height:2.35em;stroke-width:2.8;transform:rotate(-9deg)}
+#game{display:grid;grid-template-columns:100%;justify-items:center;gap:3vh}
+#category{background:var(--tone);border:2px solid;border-radius:99px;padding:.2em 1em;font-size:clamp(16px,5vh,26px)}
+#word{font-size:min(21vh,12vw);line-height:1.3;letter-spacing:-.045em;white-space:nowrap}
+#next{background:#bca5ff;padding:.5em 1.5em;font-size:clamp(21px,6vh,32px)}
+#back{padding:.32em .8em;border-radius:14px;font-size:18px}
+@media (orientation:portrait){
+ body{padding: max(20px,env(safe-area-inset-top)) 5vw max(24px,env(safe-area-inset-bottom));min-height:520px}
+ h1{font-size:7vw;margin-bottom:4vh}
+ nav{grid-template-columns:repeat(2,1fr);gap:2.4vh 4vw}
+ nav button{flex-direction:column;height:min(17vh,170px);font-size:5vw;gap:.15em}
+ #game{gap:7vh}
+}
+@media (orientation:landscape) and (max-height:330px){
+ h1{margin-bottom:4vh}
+ nav svg{width:2em;height:2em}
+ body{min-height:244px}
+}
+</style>
+<header>
+  <div class="brand" id="brand">
+    <svg viewBox="0 0 44 44" aria-hidden="true">
+      <path fill="#bca5ff" d="M5 31Q-5 5 17 4L29 3Q41 3 41 16V23Q41 34 29 34L22 35 12 42V35Q7 35 5 31Z"/>
+      <path d="M15 15v3m13-4v3M17 24q5 5 10-1"/>
+    </svg>Adivina
+  </div>
+  <button id="back" hidden><svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></svg>Categorías</button>
+  <button id="full" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+</header>
+<main id="menu">
+  <h1><svg viewBox="0 0 28 32"><path d="m10 3 9 8M3 18l13 1M9 29l10-4"/></svg>Elige una categoría<svg viewBox="0 0 28 32"><path d="m10 3 9 8M3 18l13 1M9 29l10-4"/></svg></h1>
+  <nav aria-label="Categorías">
+    <button style="--tone:#ffd35f"><svg viewBox="0 0 64 64">
+      <g fill="#fff9eb"><ellipse cx="22" cy="14" rx="6" ry="9"/><ellipse cx="42" cy="14" rx="6" ry="9"/>
+      <ellipse cx="10" cy="30" rx="6" ry="8"/><ellipse cx="54" cy="30" rx="6" ry="8"/>
+      <path d="M14 46Q24 28 32 28T50 46Q55 61 39 57Q32 54 25 57Q9 61 14 46Z"/></g>
+    </svg>Animales</button>
+    <button style="--tone:#ff9c86"><svg viewBox="0 0 64 64">
+      <path fill="#ffe479" d="M8 16 31 59Q33 61 35 57L56 16Q32 3 8 16Z"/>
+      <path fill="#efa557" d="M12 21Q32 12 52 21C60 25 64 14 56 11Q32 0 8 11C0 14 4 25 12 21Z"/>
+      <g fill="#ff735b"><circle cx="24" cy="28" r="5"/><circle cx="42" cy="26" r="4"/><circle cx="33" cy="42" r="5"/></g>
+    </svg>Comida</button>
+    <button style="--tone:#98d6ff"><svg viewBox="0 0 64 64">
+      <path fill="#fff9eb" d="M6 17H20L24 10H40L44 17H58Q61 17 61 23V49Q61 54 55 54H9Q3 54 3 49V23Q3 17 6 17Z"/>
+      <circle cx="32" cy="35" r="14" fill="#bca5ff"/><circle cx="32" cy="35" r="8" fill="#6fb8f7"/><path d="M10 24h5"/><path stroke="white" d="M28 34l2-2"/>
+    </svg>Objetos</button>
+    <button style="--tone:#86dfbd"><svg viewBox="0 0 64 64">
+      <circle fill="#ffd35f" cx="45" cy="17" r="11"/>
+      <path fill="#5bbd9b" d="M22 55 44 23 62 55Z"/>
+      <path fill="#a2d8ff" d="M2 55 26 9 52 55Z"/><path fill="#fff9eb" d="M15 30 26 9 38 30 30 27 25 33 21 28Z"/>
+    </svg>Lugares</button>
+    <button style="--tone:#ffafd2"><svg viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="27" fill="#fff9eb"/>
+      <path fill="currentColor" d="M32 21 43 29 39 41H25L21 29ZM23 7l9 6 9-6M6 25l7 1-3-10M58 25l-7 1 3-10M11 49l7 1 4 7M53 49l-7 1-4 7"/>
+      <path d="M32 12v9m11 8 9-4m-31 4-9-4m13 16-7 9m21-9 7 9"/>
+    </svg>Deportes</button>
+    <button style="--tone:#bca5ff"><svg viewBox="0 0 64 64">
+      <rect x="9" y="9" width="46" height="46" rx="10" fill="#fff9eb"/>
+      <g fill="currentColor"><circle cx="21" cy="21" r="2.5"/><circle cx="43" cy="43" r="2.5"/><circle cx="32" cy="32" r="2.5"/><circle cx="43" cy="21" r="2.5"/><circle cx="21" cy="43" r="2.5"/></g>
+    </svg>Mezcla</button>
+  </nav>
+</main>
+<main id="game" hidden>
+  <div id="category"></div>
+  <div id="word" aria-live="polite"></div>
+  <button id="next">Siguiente<svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg></button>
+</main>
+<script>
+const lists = {
+  Animales: 'León Gato Perro Tortuga Elefante Cocodrilo Jirafa Mariposa Delfín Ballena Tiburón Serpiente Caballo Águila Conejo Mono Pingüino Canguro Pulpo Caracol Lobo Tigre Hormiga Camello Ardilla Oso Rinoceronte Gallina Zorro Murciélago',
+  Comida: 'Pizza Tortilla Manzana Helado Chocolate Croqueta Paella Fresa Hamburguesa Lentejas Galleta Zanahoria Plátano Queso Pan Huevo Sopa Sandía Tomate Espaguetis Pera Aguacate Patata Ensalada Churro Bocadillo Arroz Yogur Aceituna Flan',
+  Objetos: 'Reloj Silla Paraguas Llave Espejo Teléfono Mochila Guitarra Lámpara Cuchara Almohada Tijeras Botella Cepillo Maleta Escoba Ordenador Martillo Libro Cámara Lápiz Toalla Vela Tenedor Sofá Peluche Peine Auriculares Sartén Nevera',
+  Lugares: 'Playa Hospital Colegio Aeropuerto Biblioteca Parque Cine Castillo Museo Restaurante Bosque Desierto Montaña Supermercado Estadio Piscina Gimnasio Farmacia Teatro Hotel Isla Banco Panadería Circo Granja Plaza Puerto Iglesia Cueva Zoológico',
+  Deportes: 'Fútbol Baloncesto Tenis Natación Atletismo Boxeo Ciclismo Golf Balonmano Pádel Voleibol Gimnasia Patinaje Esquí Surf Escalada Rugby Béisbol Judo Karate Esgrima Piragüismo Hípica Bádminton Hockey Remo Buceo Triatlón Waterpolo Motociclismo'
+}
+const decks = {}
+const get = id => document.getElementById(id)
+const word = get('word')
+let selected
+
+function fitWord() {
+  word.style.fontSize = ''
+  const scale = get('game').clientWidth / word.scrollWidth
+  if (scale < 1) word.style.fontSize = parseFloat(getComputedStyle(word).fontSize) * scale + 'px'
+}
+
+function draw() {
+  const name = selected.textContent.trim()
+  const deck = decks[name] ??= []
+  if (!deck.length) {
+    deck.push(...(lists[name] ?? Object.values(lists).join(' ')).split(' '))
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[deck[i], deck[j]] = [deck[j], deck[i]]
+    }
+    if (deck.at(-1) === word.textContent) deck.reverse()
+  }
+  word.textContent = deck.pop()
+  fitWord()
+}
+
+function showGame(active) {
+  get('menu').hidden = get('brand').hidden = active
+  get('game').hidden = get('back').hidden = !active
+}
+
+for (const button of document.querySelectorAll('nav button')) {
+  button.onclick = () => {
+    selected = button
+    get('category').textContent = button.textContent.trim()
+    get('category').style.setProperty('--tone', button.style.getPropertyValue('--tone'))
+    showGame(true)
+    draw()
+    get('next').focus()
+  }
+}
+get('next').onclick = draw
+get('back').onclick = () => {
+  showGame(false)
+  selected.focus()
+}
+window.addEventListener('resize', fitWord)
+document.fonts.ready.then(fitWord)
+
+const full = get('full')
+full.hidden = !document.fullscreenEnabled
+full.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    full.hidden = true
+  }
+}
+document.onfullscreenchange = () => {
+  full.ariaLabel = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa'
+}
+</script>
+</html>
