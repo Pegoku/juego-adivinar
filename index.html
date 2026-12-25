@@ -42,6 +42,7 @@ nav svg{width:2.35em;height:2.35em;stroke-width:2.8;transform:rotate(-9deg)}
  nav svg{width:2em;height:2em}
  body{min-height:244px}
 }
+video{position:fixed;bottom:0;left:0;width:2px;height:2px;pointer-events:none}
 </style>
 <header>
   <div class="brand" id="brand">
@@ -91,6 +92,7 @@ nav svg{width:2.35em;height:2.35em;stroke-width:2.8;transform:rotate(-9deg)}
   <div id="word" aria-live="polite"></div>
   <button id="next">Siguiente<svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg></button>
 </main>
+<video id="awake" src="assets/awake.mp4" preload="none" playsinline loop disablepictureinpicture aria-hidden="true"></video>
 <script>
 const lists = {
   Animales: 'León Gato Perro Tortuga Elefante Cocodrilo Jirafa Mariposa Delfín Ballena Tiburón Serpiente Caballo Águila Conejo Mono Pingüino Canguro Pulpo Caracol Lobo Tigre Hormiga Camello Ardilla Oso Rinoceronte Gallina Zorro Murciélago',
@@ -148,24 +150,66 @@ get('back').onclick = () => {
 window.addEventListener('resize', fitWord)
 document.fonts.ready.then(fitWord)
 
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const video = get('awake')
 let screenLock
 let requestingLock = false
+let retry
+let retryDelay = 1000
+
+// Safari puede suspender la pantalla incluso con un bloqueo concedido.
+function playBackup() {
+  if (!document.hidden && video.paused) video.play().catch(() => {})
+}
+
+function retryLock() {
+  if (document.hidden || retry) return
+  retry = setTimeout(() => {
+    retry = null
+    keepScreenOn()
+  }, retryDelay)
+  retryDelay = Math.min(30000, retryDelay * 2)
+}
+
 async function keepScreenOn() {
-  if (!navigator.wakeLock || document.visibilityState !== 'visible' ||
-      requestingLock || (screenLock && !screenLock.released)) return
+  if (document.hidden) {
+    clearTimeout(retry)
+    retry = null
+    video.pause()
+    return
+  }
+  if (ios || !navigator.wakeLock || retry) playBackup()
+  if (!navigator.wakeLock || requestingLock || (screenLock && !screenLock.released)) return
 
   requestingLock = true
   try {
-    screenLock = await navigator.wakeLock.request('screen')
+    const lock = await navigator.wakeLock.request('screen')
+    screenLock = lock
+    clearTimeout(retry)
+    retry = null
+    if (!ios) video.pause()
+    const started = Date.now()
+    lock.addEventListener('release', () => {
+      if (screenLock !== lock) return
+      screenLock = null
+      if (Date.now() - started > 30000) retryDelay = 1000
+      playBackup()
+      retryLock()
+    }, {once:true})
   } catch {
-    // El sistema puede denegarlo para ahorrar batería. Reintentar al interactuar.
+    playBackup()
+    retryLock()
   } finally {
     requestingLock = false
   }
 }
-document.addEventListener('visibilitychange', keepScreenOn)
+for (const event of ['visibilitychange', 'fullscreenchange', 'click']) {
+  document.addEventListener(event, keepScreenOn)
+}
 window.addEventListener('pageshow', keepScreenOn)
-document.addEventListener('click', keepScreenOn)
+window.addEventListener('focus', keepScreenOn)
+window.addEventListener('pagehide', () => video.pause())
 keepScreenOn()
 
 const full = get('full')
