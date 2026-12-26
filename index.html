@@ -61,7 +61,8 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 #scores button{margin:0;padding:0 12px;min-height:42px;border-radius:13px;white-space:nowrap}
 #scores h2{font-size:clamp(21px,5vw,28px);letter-spacing:-.04em}
 #scores header{gap:8px;flex-wrap:wrap}
-#scores #editLimit{margin-left:auto;background:#ffd35f;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#scores #newGame{margin-left:auto;background:#98d6ff}
+#scores #editLimit{background:#ffd35f;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #limitForm{display:flex;flex-wrap:wrap;gap:12px}
 #limitError{width:100%;color:#93242e}
 #limitForm input{width:100%;padding:8px;border:2px solid;border-radius:12px;font:inherit;color:inherit}
@@ -125,6 +126,16 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 @media(max-width:420px){
  #roundActions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 }
+#gameConfirm label{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+#keepPlayers{width:22px;height:22px;accent-color:#6246b4}
+#gameConfirm form{display:flex;gap:12px}
+#gameConfirm button{flex:1;padding:9px}
+#gameConfirm button:first-child{background:white}
+@media(max-width:480px){
+ #scores #newGame{font-size:15px;padding:0 6px}
+ #scores #scoreTitle{flex-basis:100%}
+ #scores #newGame{margin-left:0;margin-right:auto}
+}
 </style>
 <header>
   <div class="brand" id="brand">
@@ -179,6 +190,7 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
 <dialog id="scores" aria-labelledby="scoreTitle">
   <header>
     <h2 id="scoreTitle">Ronda <span id="roundNumber">1</span></h2>
+    <button id="newGame" aria-haspopup="dialog">Nueva partida</button>
     <button id="editLimit" aria-haspopup="dialog">Máximo <span id="limitValue">∞</span></button>
     <button id="closeScores" autofocus aria-label="Cerrar contador">×</button>
   </header>
@@ -195,6 +207,15 @@ dialog button{background:#bca5ff;margin:0 auto 4px;padding:8px 26px}
     <button id="newRound">Nueva ronda</button>
   </div>
   <div id="storageNotice" role="alert" hidden>Los resultados solo se conservarán mientras esta página siga abierta.</div>
+</dialog>
+<dialog id="gameConfirm" aria-labelledby="gameTitle">
+  <h2 id="gameTitle">¿Empezar una nueva partida?</h2>
+  <p>La clasificación y las rondas se guardarán en Historial. Volverás a la ronda 1 con cero puntos y el mismo límite de intentos.</p>
+  <label><input id="keepPlayers" type="checkbox" checked> Mantener los jugadores</label>
+  <form method="dialog">
+    <button value="cancel" autofocus>Cancelar</button>
+    <button value="start">Empezar</button>
+  </form>
 </dialog>
 <dialog id="roundHistory" aria-label="Historial de puntuaciones">
   <header>
@@ -319,19 +340,20 @@ document.fonts.ready.then(fitWord)
 const scores = get('scores')
 const players = []
 const rounds = []
+const pastGames = []
 const storageKey = 'adivina.players'
 function updateRound() {
   get('roundNumber').textContent = rounds.length + 1
   get('sortPoints').disabled = players.length < 2
   get('generalButton').disabled = !players.length && !rounds.length
-  get('historyButton').disabled = !rounds.length
+  get('historyButton').disabled = !rounds.length && !pastGames.length
   get('newRound').disabled = !players.length
 }
 
 function savePlayers() {
   updateRound()
   try {
-    localStorage.setItem(storageKey, JSON.stringify({players, rounds}))
+    localStorage.setItem(storageKey, JSON.stringify({players, rounds, pastGames}))
     get('storageNotice').hidden = true
   } catch {
     get('storageNotice').hidden = false
@@ -433,6 +455,7 @@ try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
   // Las versiones anteriores guardaban solo la lista de jugadores.
   const current = Array.isArray(saved) ? saved : saved.players
+  if (Array.isArray(saved.pastGames)) pastGames.push(...saved.pastGames)
   if (Array.isArray(saved.rounds)) rounds.push(...saved.rounds)
   for (const round of rounds) assignPlayerIds(round)
   assignPlayerIds(current)
@@ -468,9 +491,38 @@ get('newRound').onclick = () => {
   savePlayers()
 }
 
-function overallScores() {
+const gameConfirm = get('gameConfirm')
+get('newGame').onclick = () => {
+  gameConfirm.returnValue = ''
+  get('keepPlayers').checked = true
+  gameConfirm.showModal()
+}
+gameConfirm.onclose = () => {
+  if (gameConfirm.returnValue !== 'start') return
+  if (rounds.length || players.some(player => player.attempts > 0)) {
+    const completed = rounds.splice(0)
+    if (players.length) completed.push(players.map(player => ({...player})))
+    pastGames.push(completed)
+  }
+  if (!get('keepPlayers').checked) {
+    players.length = 0
+    get('players').replaceChildren()
+    get('empty').hidden = false
+  }
+  for (const player of players) player.attempts = 0
+  get('playerName').value = ''
+  get('players').scrollTop = 0
+  showLimit()
+  clearTimeout(timer)
+  for (const key of Object.keys(decks)) delete decks[key]
+  word.textContent = ''
+  showGame(false)
+  savePlayers()
+}
+
+function overallScores(gameRounds) {
   const totals = new Map()
-  for (const round of [...rounds, players]) {
+  for (const round of gameRounds) {
     for (const {id, name, attempts} of round) {
       const previous = totals.get(id)?.attempts ?? 0
       totals.set(id, {name, attempts: previous + attempts})
@@ -481,10 +533,12 @@ function overallScores() {
 
 const roundSelect = get('roundSelect')
 function showResults() {
-  const general = roundSelect.value === 'general'
-  const results = general ? overallScores() : [...rounds[roundSelect.value]]
+  const [selection, game] = roundSelect.value.split(':')
+  const general = selection === 'general'
+  const source = game === undefined ? [...rounds, players] : pastGames[game]
+  const results = general ? overallScores(source) : [...source[selection]]
   results.sort(byPoints)
-  get('rankingInfo').textContent = general
+  get('rankingInfo').textContent = general && game === undefined
     ? 'Suma de todas las rondas, incluida la actual. Gana quien tenga menos puntos.'
     : 'Gana quien tenga menos puntos.'
   get('results').replaceChildren()
@@ -504,12 +558,23 @@ function openRanking(selection) {
   for (let i = rounds.length - 1; i >= 0; i--) {
     roundSelect.add(new Option('Ronda ' + (i + 1), i))
   }
+  for (let i = pastGames.length - 1; i >= 0; i--) {
+    const group = document.createElement('optgroup')
+    group.label = 'Partida ' + (i + 1)
+    group.append(new Option(group.label + ' · General', 'general:' + i))
+    pastGames[i].forEach((_, j) => {
+      group.append(new Option(group.label + ' · Ronda ' + (j + 1), j + ':' + i))
+    })
+    roundSelect.append(group)
+  }
   roundSelect.value = selection
   showResults()
   get('roundHistory').showModal()
 }
 get('generalButton').onclick = () => openRanking('general')
-get('historyButton').onclick = () => openRanking(rounds.length - 1)
+get('historyButton').onclick = () => {
+  openRanking(rounds.length ? rounds.length - 1 : 'general:' + (pastGames.length - 1))
+}
 roundSelect.onchange = showResults
 get('closeHistory').onclick = () => get('roundHistory').close()
 
